@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>わいは！論文 — 英語論文を津軽弁で要約</title>
+<meta name="description" content="英語論文PDFを放り込むと、津軽弁で要約してけるウェブアプリ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700;900&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --bg:#f7f3ea; --paper:#fffdf8; --ink:#1d1a16; --muted:#6b645a;
+    --apple:#c8102e; --leaf:#3f7d3a; --line:#d9d1c2; --accent:#1f3a5f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP",system-ui,sans-serif;line-height:1.7}
+  header.site{background:var(--accent);color:#fff;padding:18px 20px;text-align:center}
+  header.site h1{margin:0;font-family:"Noto Serif JP",serif;font-weight:900;font-size:clamp(1.6rem,4vw,2.4rem);letter-spacing:.05em}
+  header.site h1 span{color:#ffb3bd}
+  header.site p{margin:4px 0 0;opacity:.85;font-size:.9rem}
+  main{max-width:980px;margin:0 auto;padding:20px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:18px}
+  .card h2{margin:0 0 10px;font-size:1.05rem}
+  label{font-weight:700;font-size:.9rem;display:block;margin-bottom:4px}
+  input[type=password],input[type=text],textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+  textarea{min-height:110px;resize:vertical}
+  .row{display:flex;gap:14px;flex-wrap:wrap}
+  .row > div{flex:1;min-width:240px}
+  .hint{color:var(--muted);font-size:.8rem;margin-top:4px}
+  .hint a{color:var(--accent)}
+  #drop{border:2px dashed var(--apple);border-radius:10px;padding:34px 16px;text-align:center;cursor:pointer;background:#fff6f6;transition:.15s}
+  #drop.over{background:#ffe1e5;transform:scale(1.01)}
+  #drop strong{font-size:1.1rem}
+  #fileInfo{margin-top:8px;font-size:.85rem;color:var(--muted)}
+  .level-wrap{display:flex;align-items:center;gap:12px}
+  input[type=range]{flex:1;accent-color:var(--apple)}
+  #levelLabel{font-weight:700;min-width:12em}
+  button{font:inherit;cursor:pointer;border:none;border-radius:8px;padding:10px 18px;font-weight:700}
+  .primary{background:var(--apple);color:#fff;font-size:1.1rem;padding:14px 28px;width:100%}
+  .primary:disabled{opacity:.45;cursor:not-allowed}
+  .ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  .small{padding:6px 12px;font-size:.85rem}
+  details summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+  #error{display:none;background:#fff0f0;border:1px solid #e3a1a1;color:#8a1020;padding:12px;border-radius:8px;margin-bottom:18px;white-space:pre-wrap}
+
+  /* ローディング */
+  #loading{display:none;text-align:center;padding:40px 10px}
+  .apple{font-size:72px;display:inline-block;animation:spin 1.2s linear infinite}
+  .apple:nth-child(2){animation-duration:.9s;animation-direction:reverse}
+  .apple:nth-child(3){animation-duration:1.5s}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loadingMsg{font-family:"Noto Serif JP",serif;font-size:1.1rem;margin-top:10px}
+
+  /* 結果：学術論文風 */
+  #result{display:none}
+  .paper{background:#fff;border:1px solid #cfc8ba;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:42px 46px;font-family:"Noto Serif JP",serif;color:#111}
+  .paper .journal{display:flex;justify-content:space-between;font-size:.72rem;color:#555;border-bottom:1px solid #111;padding-bottom:4px;margin-bottom:22px;font-family:"Noto Sans JP",sans-serif}
+  .paper h1{text-align:center;font-size:1.55rem;line-height:1.45;margin:0 0 8px;font-weight:900}
+  .paper .orig{text-align:center;font-style:italic;color:#555;font-size:.85rem;margin-bottom:6px;font-family:Georgia,serif}
+  .paper .authors{text-align:center;font-size:.9rem;margin-bottom:22px}
+  .paper .authors sup{font-size:.65rem}
+  .abstract{border-top:1px solid #111;border-bottom:1px solid #111;padding:12px 6%;margin-bottom:22px;font-size:.95rem}
+  .abstract h3{text-align:center;margin:0 0 6px;font-size:.95rem;letter-spacing:.3em}
+  .abstract ol{margin:0;padding-left:1.3em}
+  .twocol{column-count:2;column-gap:32px;font-size:.92rem;text-align:justify}
+  .twocol h4{font-size:.95rem;margin:0 0 4px;break-after:avoid}
+  .twocol p{margin:0 0 14px;text-indent:1em}
+  .twocol section{break-inside:avoid-column}
+  .comment{margin-top:18px;border:1px solid #111;padding:10px 14px;font-size:.9rem}
+  .comment b{font-family:"Noto Sans JP",sans-serif}
+  .footnote{margin-top:16px;border-top:1px solid #999;padding-top:6px;font-size:.75rem;color:#444}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+  .x{background:#000;color:#fff}
+  .speak{background:var(--leaf);color:#fff}
+  #hyojungo{display:none;margin-top:12px;background:#f4f1ea;padding:12px;border-radius:6px;font-family:"Noto Sans JP",sans-serif;font-size:.88rem}
+  footer{text-align:center;color:var(--muted);font-size:.78rem;padding:24px}
+  @media (max-width:700px){
+    .twocol{column-count:1}
+    .paper{padding:24px 18px}
+  }
+</style>
+</head>
+<body>
+<header class="site">
+  <h1>わいは！<span>論文</span></h1>
+  <p>英語の論文ば放り込めば、津軽弁でまとめでけるじゃ 🍎</p>
+</header>
+
+<main>
+  <div id="error"></div>
+
+  <div class="card">
+    <h2>① Gemini APIキー</h2>
+    <div class="row">
+      <div>
+        <label for="apiKey">APIキー（このブラウザさだけ保存）</label>
+        <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
+        <div class="hint">キーは <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> で無料で発行できます。サーバーには送らず、ブラウザからGoogleへ直接送信します。</div>
+      </div>
+      <div>
+        <label for="model">モデル</label>
+        <input id="model" type="text" list="modelList" value="gemini-3.5-flash-lite">
+        <datalist id="modelList"></datalist>
+        <div class="hint"><button class="ghost small" id="loadModels" type="button">使えるモデルを取得</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>② 論文PDF</h2>
+    <div id="drop">
+      <strong>📄 PDFばここさドラッグ＆ドロップ</strong><br>
+      <span class="hint">（クリックしてファイル選択もできるじゃ）</span>
+      <input id="file" type="file" accept="application/pdf" hidden>
+    </div>
+    <div id="fileInfo"></div>
+    <details style="margin-top:10px">
+      <summary>PDFがねぇ時は本文ば貼り付け</summary>
+      <textarea id="pasted" placeholder="Abstract, Introduction... などを貼り付け"></textarea>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>③ 津軽弁ネイティブ度</h2>
+    <div class="level-wrap">
+      <input id="level" type="range" min="1" max="5" step="1" value="3">
+      <span id="levelLabel"></span>
+    </div>
+    <div class="hint" id="levelDesc"></div>
+  </div>
+
+  <button class="primary" id="go" disabled>🍎 津軽弁で要約する</button>
+
+  <div id="loading" class="card">
+    <div><span class="apple">🍎</span><span class="apple">🍏</span><span class="apple">🍎</span></div>
+    <div id="loadingMsg">論文ば読んでらはんで、ちょっと待ってけへ…</div>
+    <div class="hint" style="margin-top:10px"><button class="ghost small" id="mute" type="button">🔇 三味線を止める</button></div>
+  </div>
+
+  <div id="result">
+    <div class="actions">
+      <button class="speak" id="speakBtn">🔊 読み上げ</button>
+      <button class="x" id="shareBtn">𝕏 でポスト</button>
+      <button class="ghost" id="copyBtn">📋 コピー</button>
+      <button class="ghost" id="hyoBtn">標準語訳を見る</button>
+    </div>
+    <article class="paper" id="paper">
+      <div class="journal">
+        <span>Journal of Tsugaru Applied Linguistics, Vol. 1</span>
+        <span id="dateLine"></span>
+      </div>
+      <h1 id="rTitle"></h1>
+      <div class="orig" id="rOrig"></div>
+      <div class="authors">要約: 津軽弁要約AI<sup>1</sup>　（ネイティブ度 Lv.<span id="rLevel"></span>）<br><sup>1</sup>青森県弘前市 りんご畑研究所</div>
+      <div class="abstract">
+        <h3>あらまし</h3>
+        <ol id="rTldr"></ol>
+      </div>
+      <div class="twocol">
+        <section><h4>1. なしてこの研究したのが（背景）</h4><p id="rBackground"></p></section>
+        <section><h4>2. どやってやったのが（手法）</h4><p id="rMethod"></p></section>
+        <section><h4>3. なにが新しいのが（新規性）</h4><p id="rNovelty"></p></section>
+        <section><h4>4. なんぼ出たのが（結果）</h4><p id="rResults"></p></section>
+        <section><h4>5. 結局なんだっきゃ（結論）</h4><p id="rConclusion"></p></section>
+      </div>
+      <div class="comment"><b>査読者のひとこと：</b><span id="rComment"></span></div>
+      <div class="footnote">※本要約はAIが生成した津軽弁です。内容の正確さは原論文で確かめでけへ。</div>
+    </article>
+    <div id="hyojungo"></div>
+  </div>
+</main>
+
+<footer>わいは！論文 — APIキーはlocalStorageにのみ保存されます / PDFの解析はブラウザ内で行います</footer>
+
+<script>
+(() => {
+  // ---------- 設定 ----------
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const MAX_CHARS = 120000;
+  const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+  // 名前の中のバージョン番号（例: 3.5）を取り出して新しい順に並べる用
+  const modelVersion = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+
+  const LEVELS = {
+    1: { name: "Lv.1 観光客向け", desc: "標準語ベースに津軽弁の語尾をちょっと。誰でも読める。",
+         rule: "標準語をベースにし、語尾（〜だべ、〜だはんで、〜じゃ）と副詞「たんげ」程度を混ぜる。全国の人がすらすら読めること。" },
+    2: { name: "Lv.2 地元の若者", desc: "語尾と接続詞が津軽弁。ノリで読める。",
+         rule: "語尾・接続詞を津軽弁に。一人称は「わ」、二人称は「な」。若者がLINEで書くくらいの津軽弁。" },
+    3: { name: "Lv.3 地元の大人", desc: "語彙もしっかり津軽弁。標準語話者はちょっと考える。",
+         rule: "語尾・接続詞・副詞・助詞を積極的に津軽弁にする。下の語彙リストを各セクションに最低2つは使う。" },
+    4: { name: "Lv.4 じっちゃ・ばっちゃ", desc: "発音のなまりまでかなで表記。",
+         rule: "Lv.3に加え、発音のなまり（イとエの混同、「し」→「す」寄り、語中の濁音化、「〜でぁ」「〜だっきゃ」など）までかなで表記する。年配の地元民の話し言葉。" },
+    5: { name: "Lv.5 地吹雪", desc: "何言ってるか全くわがらね。専門用語と数値だけが頼り。",
+         rule: "極限まで濃い津軽弁。語を短く詰め、濁音化・省略・なまりを最大にする。標準語話者がほぼ読めないレベル。ただし専門用語と数値だけはそのまま残す。" }
+  };
+
+  const SYSTEM_PROMPT = (level) => `あなたは青森県弘前市で生まれ育った研究者で、英語の学術論文を読んで生粋の津軽弁で解説する名人だ。
+
+# 絶対ルール
+- 論文に書かれていない内容を作らない。数値・手法名・データセット名・固有名詞は正確に写す。
+- 専門用語（例: neural circuit, p-value, transformer, CRISPR）は英語のまま、または一般的なカタカナ訳のまま残す。津軽弁にするのは地の文（語尾・接続詞・副詞・代名詞・助詞）。
+- 「〜だべさ」「〜だっぺ」のような他地域の方言や、作り物っぽいエセ方言を混ぜない。
+- 出力は指定のJSONのみ。
+
+# 津軽弁の語彙・文法（これを使う）
+- 一人称「わ」、二人称「な」、「わんど（私たち）」
+- 理由: 「〜だはんで」「〜はんで」（〜だから）
+- 逆接: 「したばって」「〜ばって」（しかし、〜けれど）
+- 推量: 「〜だびょん」「〜べ」（〜だろう）
+- 否定: 「〜ね」（わがらね＝わからない、まね／まいね＝だめ）
+- 強調・副詞: 「たんげ」（とても）、「なんぼ」（いくら・とても）、「まんだ」（まだ）
+- 主題・対象: 「〜だきゃ」「〜だば」（〜は）、「〜ば」（〜を）、「〜さ」（〜へ・〜に）
+- 文末: 「〜じゃ」「〜な」「〜でば」、完了「〜してまった」、進行「〜してら」
+- その他: 「なして」（なぜ）、「おもしぇ」（面白い）、「わいは！」（驚き）、「じゃわめぐ」（胸が騒ぐ）、「せば」（それなら・じゃあ）、「〜っこ」（愛称の接尾辞）
+
+# 例
+標準語: この研究はとても面白い。なぜなら、今まで誰も測れなかったものを測ったからだ。
+Lv.3: この研究だきゃ、たんげおもしぇじゃ。なしてかって、今まで誰も測れねがったものば測ったはんでな。
+標準語: しかし、サンプル数が少ないので、結論はまだ言えないだろう。
+Lv.3: したばって、サンプル数ぁ少ねはんで、結論だばまんだ言えねびょん。
+Lv.5: したばって、サンプルっこ少ねはんで、まんだなんも言えねびょん。
+
+# 今回の濃さ: ${LEVELS[level].name}
+${LEVELS[level].rule}
+
+# 出力
+- title_tsugaru: 論文タイトルを津軽弁で言い換えたもの
+- original_title: 原題（英語のまま）
+- tldr: ちょうど3文の津軽弁要約（配列、1要素1文）
+- background / method / novelty / results / conclusion: 各2〜4文の津軽弁
+- comment: 査読者っぽい津軽弁のひとこと感想（1文、ちょっとユーモア）
+- hyojungo: 標準語での要約（2〜3文。答え合わせ用なので正確に）`;
+
+  const SCHEMA = {
+    type: "OBJECT",
+    properties: {
+      title_tsugaru: { type: "STRING" },
+      original_title: { type: "STRING" },
+      tldr: { type: "ARRAY", items: { type: "STRING" } },
+      background: { type: "STRING" },
+      method: { type: "STRING" },
+      novelty: { type: "STRING" },
+      results: { type: "STRING" },
+      conclusion: { type: "STRING" },
+      comment: { type: "STRING" },
+      hyojungo: { type: "STRING" }
+    },
+    required: ["title_tsugaru","original_title","tldr","background","method","novelty","results","conclusion","comment","hyojungo"]
+  };
+
+  // ---------- 要素 ----------
+  const $ = (id) => document.getElementById(id);
+  const apiKeyEl = $("apiKey"), modelEl = $("model"), levelEl = $("level");
+  const drop = $("drop"), fileEl = $("file"), pastedEl = $("pasted"), goBtn = $("go");
+  let paperText = "", fileName = "", lastResult = null;
+
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch { return null; } },
+    set(k,v){ try { localStorage.setItem(k,v); } catch {} }
+  };
+  apiKeyEl.value = store.get("tsugaru_api_key") || "";
+  const savedModel = store.get("tsugaru_model");
+  // 以前保存した古い世代（2.x以前）のモデルは使わない
+  modelEl.value = (savedModel && modelVersion(savedModel) >= 3) ? savedModel : DEFAULT_MODEL;
+  levelEl.value = store.get("tsugaru_level") || "3";
+  apiKeyEl.addEventListener("input", () => { store.set("tsugaru_api_key", apiKeyEl.value.trim()); updateGo(); });
+  modelEl.addEventListener("change", () => store.set("tsugaru_model", modelEl.value.trim()));
+
+  const updateLevel = () => {
+    const lv = LEVELS[levelEl.value];
+    $("levelLabel").textContent = lv.name;
+    $("levelDesc").textContent = lv.desc;
+    store.set("tsugaru_level", levelEl.value);
+  };
+  levelEl.addEventListener("input", updateLevel);
+  updateLevel();
+
+  function updateGo(){
+    goBtn.disabled = !(apiKeyEl.value.trim() && (paperText || pastedEl.value.trim()));
+  }
+  pastedEl.addEventListener("input", updateGo);
+
+  function showError(msg){
+    const e = $("error");
+    e.textContent = msg; e.style.display = msg ? "block" : "none";
+    if (msg) e.scrollIntoView({behavior:"smooth", block:"center"});
+  }
+
+  // ---------- モデル一覧 ----------
+  $("loadModels").addEventListener("click", async () => {
+    const key = apiKeyEl.value.trim();
+    if (!key) return showError("先にAPIキーば入れでけへ。");
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key }});
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error?.message || r.status);
+      const names = (j.models || [])
+        .filter(m => (m.supportedGenerationMethods||[]).includes("generateContent"))
+        .map(m => m.name.replace(/^models\//,""))
+        .filter(n => n.startsWith("gemini") && !/(embedding|tts|image|audio|live)/.test(n))
+        .sort((a, b) => modelVersion(b) - modelVersion(a));
+      $("modelList").innerHTML = names.map(n => `<option value="${n}">`).join("");
+      showError("");
+      if (names.length && !names.includes(modelEl.value)) {
+        modelEl.value = names.find(n => /flash/.test(n) && !/preview|exp/.test(n)) || names[0];
+        store.set("tsugaru_model", modelEl.value);
+      }
+      $("loadModels").textContent = `${names.length}個見つかったじゃ（欄をクリックで選択）`;
+    } catch (err) { showError("モデル一覧の取得さ失敗したじゃ: " + err.message); }
+  });
+
+  // ---------- PDF ----------
+  drop.addEventListener("click", () => fileEl.click());
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => {
+    e.preventDefault(); drop.classList.remove("over");
+    const f = e.dataTransfer.files[0]; if (f) handleFile(f);
+  });
+  fileEl.addEventListener("change", () => { if (fileEl.files[0]) handleFile(fileEl.files[0]); });
+
+  async function handleFile(file){
+    showError("");
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return showError("PDFでねば読めねじゃ。");
+    $("fileInfo").textContent = "読み込み中…";
+    try {
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      let out = "";
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const tc = await page.getTextContent();
+        out += tc.items.map(it => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n\n";
+      }
+      out = cleanText(out);
+      if (out.length < 200) throw new Error("テキストがほとんど取れねがった（スキャン画像のPDFかも）");
+      paperText = out; fileName = file.name;
+      $("fileInfo").textContent = `✅ ${file.name}（${pdf.numPages}ページ / ${out.length.toLocaleString()}文字）`;
+    } catch (err) {
+      paperText = "";
+      $("fileInfo").textContent = "";
+      showError("PDFの読み込みさ失敗したじゃ: " + err.message);
+    }
+    updateGo();
+  }
+
+  function cleanText(t){
+    t = t.replace(/-\n(\w)/g, "$1").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
+    // References以降を削る（後半にある場合のみ）
+    const re = /\n\s*(References|REFERENCES|Bibliography|BIBLIOGRAPHY|Literature Cited)\s*\n/g;
+    let m, last = -1;
+    while ((m = re.exec(t))) last = m.index;
+    if (last > t.length * 0.5) t = t.slice(0, last);
+    return t.trim().slice(0, MAX_CHARS);
+  }
+
+  // ---------- 津軽三味線っぽい音（Karplus-Strong） ----------
+  let audioCtx = null, playing = false, timer = null, muted = false;
+  const SCALE = [146.83, 174.61, 196.00, 220.00, 261.63, 293.66, 349.23, 392.00, 440.00]; // 民謡音階 D F G A C
+  function pluck(freq, vol){
+    const sr = audioCtx.sampleRate, len = Math.floor(sr * 0.9);
+    const buf = audioCtx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    const N = Math.round(sr / freq), ring = new Float32Array(N);
+    for (let i = 0; i < N; i++) ring[i] = Math.random() * 2 - 1;
+    let idx = 0;
+    for (let i = 0; i < len; i++) {
+      const nxt = (idx + 1) % N;
+      ring[idx] = 0.994 * 0.5 * (ring[idx] + ring[nxt]);
+      d[i] = ring[idx] + (i < 400 ? (Math.random()*2-1) * (1 - i/400) * 0.6 : 0); // バチの打撃音
+      idx = nxt;
+    }
+    const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
+    src.buffer = buf; g.gain.value = vol;
+    src.connect(g).connect(audioCtx.destination); src.start();
+  }
+  function startShamisen(){
+    if (muted) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx.resume();
+    } catch { return; }
+    playing = true;
+    const loop = () => {
+      if (!playing) return;
+      const strong = Math.random() < 0.25;
+      pluck(SCALE[Math.floor(Math.random() * SCALE.length)], strong ? 0.5 : 0.28);
+      timer = setTimeout(loop, [110, 160, 220, 330][Math.floor(Math.random() * 4)]);
+    };
+    loop();
+  }
+  function stopShamisen(){ playing = false; clearTimeout(timer); }
+  $("mute").addEventListener("click", () => {
+    muted = !muted;
+    if (muted) { stopShamisen(); $("mute").textContent = "🔈 三味線を鳴らす"; }
+    else { $("mute").textContent = "🔇 三味線を止める"; startShamisen(); }
+  });
+
+  const LOADING_MSGS = [
+    "論文ば読んでらはんで、ちょっと待ってけへ…",
+    "英語だきゃ、たんげ難しじゃ…",
+    "りんご剥ぎながら考えでら…",
+    "Abstractば読んだじゃ。わいは！",
+    "地吹雪の中で推敲してら…",
+    "p値っこ確かめでら…"
+  ];
+  let msgTimer = null;
+
+  // ---------- 要約 ----------
+  goBtn.addEventListener("click", async () => {
+    showError("");
+    const key = apiKeyEl.value.trim();
+    let model = modelEl.value.trim() || DEFAULT_MODEL;
+    const level = levelEl.value;
+    const text = paperText || cleanText(pastedEl.value);
+    if (!key || !text) return;
+
+    goBtn.disabled = true;
+    $("result").style.display = "none";
+    $("loading").style.display = "block";
+    $("loading").scrollIntoView({behavior:"smooth", block:"center"});
+    let mi = 0; $("loadingMsg").textContent = LOADING_MSGS[0];
+    msgTimer = setInterval(() => { $("loadingMsg").textContent = LOADING_MSGS[++mi % LOADING_MSGS.length]; }, 2500);
+    startShamisen();
+
+    try {
+      const body = {
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT(level) }] },
+        contents: [{ role: "user", parts: [{ text: "次の英語論文を、指定の津軽弁の濃さで要約してJSONで返してけ。\n\n---\n" + text }] }],
+        generationConfig: { temperature: 0.9, responseMimeType: "application/json", responseSchema: SCHEMA }
+      };
+      const call = (m) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify(body)
+      });
+      let r = await call(model);
+      let j = await r.json();
+      // 「このモデルはもう使えね、〇〇を使え」と言われたら、そのモデルで1回だけやり直す
+      if (!r.ok) {
+        const suggested = (j.error?.message || "").match(/use (?:models\/)?(gemini-[\w.\-]+)/i)?.[1];
+        if (suggested && suggested !== model) {
+          model = suggested;
+          modelEl.value = model; store.set("tsugaru_model", model);
+          r = await call(model);
+          j = await r.json();
+        }
+      }
+      if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+      const raw = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+      if (!raw) throw new Error("返事が空っぽだったじゃ（" + (j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || "不明") + "）");
+      const data = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+      render(data, level);
+    } catch (err) {
+      showError("まいね、失敗したじゃ…\n" + err.message);
+    } finally {
+      clearInterval(msgTimer); stopShamisen();
+      $("loading").style.display = "none";
+      updateGo();
+    }
+  });
+
+  function render(d, level){
+    lastResult = d;
+    const set = (id, v) => { $(id).textContent = v || "—"; };
+    set("rTitle", d.title_tsugaru); set("rOrig", d.original_title);
+    set("rLevel", level);
+    set("rBackground", d.background); set("rMethod", d.method); set("rNovelty", d.novelty);
+    set("rResults", d.results); set("rConclusion", d.conclusion); set("rComment", d.comment);
+    const ol = $("rTldr"); ol.innerHTML = "";
+    (d.tldr || []).slice(0, 3).forEach(s => { const li = document.createElement("li"); li.textContent = s; ol.appendChild(li); });
+    $("dateLine").textContent = new Date().toLocaleDateString("ja-JP");
+    $("hyojungo").textContent = "【標準語訳】" + (d.hyojungo || "");
+    $("hyojungo").style.display = "none"; $("hyoBtn").textContent = "標準語訳を見る";
+    $("result").style.display = "block";
+    $("result").scrollIntoView({behavior:"smooth"});
+  }
+
+  // ---------- アクション ----------
+  $("hyoBtn").addEventListener("click", () => {
+    const h = $("hyojungo"), show = h.style.display === "none";
+    h.style.display = show ? "block" : "none";
+    $("hyoBtn").textContent = show ? "標準語訳を隠す" : "標準語訳を見る";
+  });
+
+  const plain = () => {
+    const d = lastResult; if (!d) return "";
+    return `${d.title_tsugaru}\n（${d.original_title}）\n\n` + (d.tldr||[]).map((s,i)=>`${i+1}. ${s}`).join("\n");
+  };
+
+  $("shareBtn").addEventListener("click", () => {
+    const d = lastResult; if (!d) return;
+    let body = (d.tldr || []).join("");
+    if (body.length > 90) body = body.slice(0, 88) + "…";
+    const text = `【津軽弁で論文要約】${d.title_tsugaru}\n${body}\n#わいは論文`;
+    const url = location.protocol.startsWith("http") ? location.href.split("#")[0] : "";
+    window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}${url ? "&url=" + encodeURIComponent(url) : ""}`, "_blank", "noopener");
+  });
+
+  $("copyBtn").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(plain()); $("copyBtn").textContent = "✅ コピーしたじゃ"; }
+    catch { $("copyBtn").textContent = "コピーできねがった"; }
+    setTimeout(() => $("copyBtn").textContent = "📋 コピー", 1800);
+  });
+
+  $("speakBtn").addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) return showError("このブラウザだば読み上げできねじゃ。");
+    if (speechSynthesis.speaking) { speechSynthesis.cancel(); $("speakBtn").textContent = "🔊 読み上げ"; return; }
+    const d = lastResult; if (!d) return;
+    const u = new SpeechSynthesisUtterance([d.title_tsugaru, ...(d.tldr||[]), d.conclusion].join("。"));
+    u.lang = "ja-JP"; u.rate = 1.0;
+    const v = speechSynthesis.getVoices().find(v => v.lang === "ja-JP"); if (v) u.voice = v;
+    u.onend = () => $("speakBtn").textContent = "🔊 読み上げ";
+    speechSynthesis.speak(u);
+    $("speakBtn").textContent = "⏹ 止める";
+  });
+
+  updateGo();
+})();
+</script>
+</body>
+</html>
